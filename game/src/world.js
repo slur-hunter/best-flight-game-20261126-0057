@@ -27,12 +27,13 @@ export function stripPosition(strip, x, y) {
   return { along, lateral, on: Math.abs(along) <= strip.length / 2 && Math.abs(lateral) <= strip.width / 2 };
 }
 
-function buildRings(rng, count, weave, storms, zBase, zAmp, zMin, zMax) {
+function buildRings(rng, count, weave, storms, zBase, zAmp, zMin, zMax, span) {
   const rings = [];
+  const course = span || 5600;
   for (let i = 0; i < count; i += 1) {
     const t = count === 1 ? 0 : i / (count - 1);
     let x = -100 + weave * Math.sin(t * Math.PI * 2.2) + range(rng, -60, 60);
-    const y = -300 + t * 5600;
+    const y = -300 + t * course;
     // A ring must be flyable: never underground, never inside a thunderhead.
     const z = clamp(zBase + zAmp * Math.sin(t * Math.PI * 1.3) + range(rng, -30, 30), zMin, zMax);
     for (const s of storms || []) {
@@ -145,7 +146,12 @@ export function createWorld(seed, missionId) {
       gearDown: false, onGround: false, stalled: false, inStorm: false,
     },
     rings: mission.id === 'rally' ? buildRings(rng, mission.rings, 520, storms, 170, 200, 120, 420)
-      : mission.id === 'storm' ? buildRings(rng, mission.rings, 700, storms, 330, 170, 260, 540) : [],
+      // The courier course is a tighter loop than the rally: after the last
+      // checkpoint the plane still has to fly home, and a 5600 m out-and-back
+      // leaves ~27 fuel for a ~25-fuel return leg — one boost, one storm clip
+      // or one go-around and the courier starves on the way home. A 4200 m
+      // course threads the same three near thunderheads and lands with margin.
+      : mission.id === 'storm' ? buildRings(rng, mission.rings, 700, storms, 330, 170, 260, 540, 4200) : [],
     ringsHit: 0,
     strips, stripTarget: mission.id === 'islands' ? 1 : 0, // islands: first island strip
     landings: 0,

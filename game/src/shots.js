@@ -184,24 +184,37 @@ export function stageShot(name, seed) {
   }
   if (name === 'storm') {
     const world = createWorld(seed, 'storm');
-    // A long boost burn is how a real courier run gets the fuel light on.
-    flyFor(world, 30, { boost: true, throttle: 0.9 });
+    // A long boost burn is how a real courier run gets the fuel light on — but
+    // not so long the tanks hit zero: an empty tank glides, banks, and the
+    // frame fills with overlapping warnings instead of the storm.
+    flyFor(world, 26, { boost: true, throttle: 0.9 });
     flyFor(world, 18, { throttle: 0.7 });
-    // Then thread toward the nearest cell, low, so the frame shows the storm the
-    // courier is threading: the approach flies below the cell's altitude band
-    // (z 460, band |dz| < 180), so the avoidance never fights the approach.
+    // Then thread toward a cell the plane is already flying at: pick the cell
+    // 500-2000 m away whose bearing is closest to the current heading, so the
+    // freeze catches level flight instead of a hard turn. The approach flies
+    // below the cell's altitude band (z 460, band |dz| < 180), so the avoidance
+    // never fights the approach.
     let near = null;
     for (const s of world.storms) {
       const d = Math.hypot(s.x - world.plane.x, s.y - world.plane.y);
-      if (!near || d < near.d) near = { s, d };
+      if (d < 500 || d > 2000) continue;
+      const bearing = Math.atan2(s.x - world.plane.x, s.y - world.plane.y);
+      const score = Math.abs(angleDiff(bearing, world.plane.heading)) + d / 4000;
+      if (!near || score < near.score) near = { s, d, score };
+    }
+    if (!near) {
+      for (const s of world.storms) {
+        const d = Math.hypot(s.x - world.plane.x, s.y - world.plane.y);
+        if (!near || d < near.d) near = { s, d };
+      }
     }
     if (near) {
       const tgt = { x: near.s.x, y: near.s.y, z: 100 };
-      for (let i = 0; i < 20 / STEP && world.status === 'flying'; i += 1) {
+      for (let i = 0; i < 12 / STEP && world.status === 'flying'; i += 1) {
         stepWorld(world, autopilotInput(world, { target: tgt, throttle: 0.7 }), STEP);
         const d = Math.hypot(near.s.x - world.plane.x, near.s.y - world.plane.y);
         const err = Math.abs(angleDiff(Math.atan2(near.s.x - world.plane.x, near.s.y - world.plane.y), world.plane.heading));
-        if (d < 900 && err < 0.3 && Math.abs(world.plane.roll) < 0.3) break;
+        if (d < 900 && err < 0.2 && Math.abs(world.plane.roll) < 0.15) break;
       }
     }
     return { world, screen: 'play', best: 0 };
